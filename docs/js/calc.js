@@ -121,8 +121,9 @@ function dueItems(from, to) {
 }
 
 /* Check-in harian: rentetan hari berturut-turut */
-function streak(now = today()) {
-  const days = new Set(list('checkins').map(c => c.id.replace(/^demo-/, ''))); let d = days.has(now) ? now : addDays(now, -1), n = 0;
+const ciId = (d = today(), w = ME) => w ? d + '~' + w : d; // setiap orang check-in sendiri
+function streak(now = today(), who = ME) {
+  const days = new Set(list('checkins').map(c => c.id.replace(/^demo-/, '').split('~')).filter(x => !x[1] || !who || x[1] === who).map(x => x[0])); let d = days.has(now) ? now : addDays(now, -1), n = 0;
   while (days.has(d)) { n++; d = addDays(d, -1); }
   let best = 0, run = 0, prev = ''; for (const x of [...days].sort()) { run = prev && addDays(prev, 1) === x ? run + 1 : 1; best = Math.max(best, run); prev = x; }
   return { now: n, best, done: days.has(now), total: days.size, days };
@@ -155,7 +156,7 @@ const hasWord = (s, w) => new RegExp('(^|[^a-z0-9])(' + w + ')($|[^a-z0-9])').te
 const guessCat = (s, kind) => { const p = kind === 'income' ? 'i-' : 'c-'; for (const [id, w] of Object.entries(KEYWORDS)) if (id.startsWith(p) && hasWord(s, w) && get('categories', id)) return id; return get('categories', p + 'lain') ? p + 'lain' : (list('categories').find(c => c.kind === kind) || {}).id || ''; };
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const guessAcc = s => (list('accounts').filter(a => !a.archived && a.name).sort((a, b) => b.name.length - a.name.length).find(a => hasWord(s, reEsc(a.name.toLowerCase()))) || {}).id;
-const defAcc = () => { const l = setting('lastAcc'); return get('accounts', l) && !get('accounts', l).archived ? l : (list('accounts').filter(a => !a.archived).sort(by(a => a.order))[0] || {}).id || ''; };
+const defAcc = () => { const l = setting('lastAcc-' + ME); return get('accounts', l) && !get('accounts', l).archived ? l : (list('accounts').filter(a => !a.archived).sort((a, b) => (b.owner === ME) - (a.owner === ME) || a.order - b.order)[0] || {}).id || ''; };
 
 function parseText(text) { // "kopi 25rb pakai gopay kemarin"
   const s = text.toLowerCase(); let date = today(), t = s, m;

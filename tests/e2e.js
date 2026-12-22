@@ -20,18 +20,29 @@ const srv = http.createServer((q, r) => { let f = decodeURIComponent(new URL(q.u
   assert.match(await p.textContent('.big'), /1\.470\.000/); assert.equal(await p.locator('.row b').count(), 0);
   // sambungkan
   await nav(p, 'pengaturan'); await act(p, 'connect'); await p.fill('#f-url', 'https://script.google.com/macros/s/AB/exec'); await p.fill('#f-token', 'salah'); await p.click('#form .btn'); await p.waitForFunction(() => /Token salah/.test(document.querySelector('#toast').textContent));
-  await p.fill('#f-token', G.P.TOKEN); await p.click('#form .btn'); await p.waitForSelector('.ov', { state: 'detached' }); await p.waitForTimeout(300);
+  await p.fill('#f-token', G.P.TOKEN_SUAMI); await p.click('#form .btn'); await p.waitForSelector('.ov', { state: 'detached' }); await p.waitForTimeout(300);
   let tx = G.sheets['Transaksi'].d; assert.equal(tx.length, 2); assert.equal(tx[1][tx[0].indexOf('note')], '=SUM(A1) <b>kopi</b>'); assert.equal(tx[1][tx[0].indexOf('amount')], 30000); assert.equal(Object.keys(G.files).length, 1); assert.equal(G.sheets['Kategori'].d.length, 24);
   // perangkat kedua menarik semua data
-  const q = await open('dark'); const link = async x => { await nav(x, 'pengaturan'); await act(x, 'connect'); await x.fill('#f-url', 'https://script.google.com/macros/s/AB/exec'); await x.fill('#f-token', G.P.TOKEN); await x.click('#form .btn'); await x.waitForSelector('.ov', { state: 'detached' }); await x.waitForTimeout(200); };
-  await link(q); await nav(q, 'beranda'); assert.match(await q.textContent('.big'), /1\.470\.000/); assert.equal(G.sheets['Kategori'].d.length, 24);
+  const q = await open('dark'); const link = async (x, tok) => { await nav(x, 'pengaturan'); await act(x, 'connect'); await x.fill('#f-url', 'https://script.google.com/macros/s/AB/exec'); await x.fill('#f-token', tok); await x.click('#form .btn'); await x.waitForSelector('.ov', { state: 'detached' }); await x.waitForTimeout(200); };
+  await link(q, G.P.TOKEN_ISTRI); await nav(q, 'beranda'); assert.match(await q.textContent('.big'), /1\.470\.000/); assert.equal(G.sheets['Kategori'].d.length, 24);
   // ubah langsung di Sheet, lalu tarik
   const s = G.sheets['Transaksi'], h = s.d[0]; await new Promise(r => setTimeout(r, 5)); s.d[1][h.indexOf('amount')] = 50000; G.g.onEdit({ range: s.getRange(2, h.indexOf('amount') + 1) });
   await act(q, 'sync'); await q.waitForTimeout(300); assert.match(await q.textContent('.big'), /1\.450\.000/);
   // baris baru dari Sheet tanpa id, dan notifikasi dari Pintasan
   const nr = h.map(k => ({ type: 'income', amount: 100000, date: '2026-12-01', accountId: s.d[1][h.indexOf('accountId')] }[k] ?? '')); s.getRange(3, 1, 1, h.length).setValues([nr]); G.g.onEdit({ range: s.getRange(3, 2) });
-  assert.equal(JSON.parse(G.post(JSON.stringify({ token: G.P.TOKEN, action: 'notif', text: 'BCA: Pembayaran QRIS Rp 45.000,00 di KOPI SUDUT' }))).ok, true); assert.equal(JSON.parse(G.post('{"action":"sync"}')).ok, false);
+  assert.equal(JSON.parse(G.post(JSON.stringify({ token: G.P.TOKEN_ISTRI, action: 'notif', text: 'BCA: Pembayaran QRIS Rp 45.000,00 di KOPI SUDUT' }))).ok, true); assert.equal(JSON.parse(G.post('{"action":"sync"}')).ok, false);
   await nav(p, 'beranda'); await act(p, 'sync'); await p.waitForTimeout(400); assert.match(await p.textContent('.big'), /1\.550\.000/);
+  // siapa mencatat apa
+  assert.equal(G.P.TOKEN, undefined); assert.equal(G.P.TOKEN_SUAMI, 'token-lama'); assert.notEqual(G.P.TOKEN_ISTRI, G.P.TOKEN_SUAMI);
+  const col = (n, k) => G.sheets[n].d.slice(1).map(r => r[G.sheets[n].d[0].indexOf(k)]);
+  assert.equal(col('Transaksi', 'createdBy')[0], 'suami'); assert.equal(col('Transaksi', 'updatedBy')[0], 'sheet'); assert.equal(col('Lampiran', 'createdBy')[0], 'suami'); assert.equal(col('Notifikasi', 'createdBy')[0], 'istri');
+  await nav(q, 'beranda'); await act(q, 'newTx'); for (const k of ['7', '000']) await act(q, 'key', `[data-arg="${k}"]`); await act(q, 'key', '[data-arg="✓"]'); await q.waitForSelector('.ov', { state: 'detached' }); await act(q, 'sync'); await q.waitForTimeout(300);
+  await act(p, 'sync'); await p.waitForTimeout(300); assert.equal(await p.locator('#view .who.istri').count(), 1); await shot(p, '03-berdua');
+  await p.locator('.row', { has: p.locator('.who.istri') }).click(); assert.match(await p.textContent('#txb'), /Dicatat oleh Istri/); await p.fill('#x-note', 'dicek suami'); await p.click('#txb .btn:not(.g):not(.d)'); await p.waitForSelector('.ov', { state: 'detached' });
+  assert.deepEqual(await p.evaluate(() => { const t = list('tx').find(t => t.note === 'dicek suami'); return [t.createdBy, t.updatedBy, list('audit').at(-1).createdBy]; }), ['istri', 'suami', 'suami']);
+  await act(p, 'who', '[data-arg="istri"]'); assert.equal(await p.locator('#view .row .who').count(), 1); await nav(p, 'laporan'); assert.match(await p.textContent('#view'), /7\.000/); await act(p, 'who', '[data-arg=""]');
+  await p.evaluate(() => { const t = list('tx').find(t => t.note === 'dicek suami'); del('tx', t.id); });
+  for (const x of [p, q]) { await nav(x, 'checkin'); if (x === q) { await x.evaluate(() => sync()); assert.match(await x.textContent('#view'), /Suami sudah check-in/); } await act(x, 'mood'); await x.evaluate(() => sync()); } assert.equal(G.sheets['Check-in'].d.length, 3);
   await nav(p, 'notifikasi'); assert.match(await p.textContent('#view'), /45\.000/); await act(p, 'nTake'); await p.waitForSelector('#txb .btn'); await p.click('#txb .btn:not(.g)'); await p.waitForSelector('.ov', { state: 'detached' });
   await act(p, 'nPaste'); await p.fill('#f-text', 'halo'); await act(p, 'closeSheet');
   await nav(p, 'beranda'); assert.match(await p.textContent('.big'), /1\.505\.000/);

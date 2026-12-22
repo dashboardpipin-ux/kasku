@@ -13,6 +13,8 @@ Terakhir diperbarui: 22 Desember 2026
 4. Semua dalam rupiah; saham AS dicatat dalam USD lalu dikonversi.
 5. JavaScript tanpa framework dan tanpa proses build.
 
+6. Dipakai berdua, suami dan istri (22 Desember 2026). Setiap orang punya token sendiri, jadi KasKu tahu siapa yang mencatat, mengunggah, dan terakhir mengubah. Keduanya bisa melihat dan mengubah semua data; tidak ada pembatasan hak akses. Ada saringan per orang di Transaksi, Laporan, dan Pencarian. Check-in dihitung per orang.
+
 ## Keterbatasan iOS dan sumber data
 - iOS tidak mengizinkan aplikasi membaca notifikasi lain. Penggantinya: Pintasan meneruskan SMS bank, atau tempel teks.
 - Tidak ada pengingat di layar kunci. Penggantinya: pengingat dalam aplikasi dan email harian.
@@ -22,7 +24,7 @@ Terakhir diperbarui: 22 Desember 2026
 
 ## Status
 - [x] Semua modul dibuat. Kode di docs/ (aplikasi) dan apps-script/Code.gs (penghubung).
-- [x] Uji rumus (15 kelompok) dan uji browser ukuran iPhone 13 lulus, termasuk sinkron dua perangkat dan 5.000 transaksi, memakai tiruan Google Sheet.
+- [x] Uji rumus (15 kelompok) dan uji browser ukuran iPhone 13 lulus, termasuk sinkron HP suami dan istri dan 5.000 transaksi, memakai tiruan Google Sheet.
 - [ ] Belum diuji: akun Google asli, iPhone fisik, harga Google Finance asli, dan jawaban AI asli.
 - [x] Kode diunggah ke https://github.com/dashboardpipin-ux/kasku (branch main).
 - [ ] GitHub Pages belum dinyalakan (langkah 2 di PANDUAN.md). Akun gratis perlu mengubah repositori menjadi publik.

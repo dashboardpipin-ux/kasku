@@ -11,9 +11,9 @@ Perlu laptop sekitar 15 menit untuk langkah 1 dan 2. Setelah itu cukup iPhone.
    - Execute as: **Me**
    - Who has access: **Anyone**
 5. Klik **Deploy** dan salin **Web app URL** yang berakhiran `/exec`.
-6. Kembali ke Sheet dan muat ulang halamannya. Pilih menu **KasKu > Lihat token**, lalu salin tokennya.
+6. Kembali ke Sheet dan muat ulang halamannya. Pilih menu **KasKu > Lihat token**, lalu salin tokennya. Ada dua: **SUAMI** untuk HP suami dan **ISTRI** untuk HP istri.
 
-"Anyone" berarti alamatnya bisa dihubungi dari internet, tetapi data hanya terbuka dengan token. Perlakukan token seperti kata sandi. Bila bocor, pilih **KasKu > Ganti token**, lalu sambungkan ulang HP Anda.
+"Anyone" berarti alamatnya bisa dihubungi dari internet, tetapi data hanya terbuka dengan token. Perlakukan token seperti kata sandi. Bila bocor, pilih **KasKu > Ganti token suami** atau **Ganti token istri**, lalu sambungkan ulang HP orang itu saja.
 
 ## 2. Taruh aplikasinya di internet
 
@@ -31,6 +31,15 @@ Kodenya sudah ada di https://github.com/dashboardpipin-ux/kasku, jadi tinggal me
 2. Tekan tombol **Bagikan**, lalu **Tambah ke Layar Utama**.
 3. Buka KasKu dari Layar Utama, bukan dari Safari. Keduanya menyimpan data secara terpisah.
 4. Masuk ke **Menu > Pengaturan > Hubungkan Google Sheet**, lalu isi alamat `/exec` dan token.
+5. Ulangi di HP pasangan dengan alamat `/exec` yang sama dan token miliknya. KasKu lalu menandai otomatis siapa yang mencatat dan mengunggah.
+
+Google Sheet cukup dibuat sekali, di akun Google salah satu dari Anda. Pasangan tidak perlu akun Google untuk memakai KasKu. Agar pasangan bisa membuka Sheet atau folder Drive secara langsung, bagikan lewat tombol Share di Google.
+
+## Bila Code.gs versi lama sudah telanjur dipasang
+
+1. Ganti isi Apps Script dengan `Code.gs` terbaru, simpan, lalu jalankan **siapkan** sekali lagi. Token lama menjadi token suami.
+2. Pilih **Deploy > Manage deployments > Edit > New version > Deploy**.
+3. Di HP, hubungkan ulang lewat Pengaturan > Ubah sambungan.
 
 ## Tambahan opsional
 
@@ -41,5 +50,5 @@ Kodenya sudah ada di https://github.com/dashboardpipin-ux/kasku, jadi tinggal me
 ## Bila mengubah kode
 
 - `Code.gs`: setelah diubah, pilih **Deploy > Manage deployments > Edit > New version**. Alamatnya tetap sama.
-- Folder `docs`: naikkan angka `kasku-1` di `docs/sw.js`. Tanpa itu iPhone tetap memakai versi lama.
+- Folder `docs`: naikkan angka `kasku-2` di `docs/sw.js`. Tanpa itu iPhone tetap memakai versi lama.
 - Uji: `node tests/calc.test.js`, lalu `node tests/e2e.js alur`, `light`, dan `dark`.

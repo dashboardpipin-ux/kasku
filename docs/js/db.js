@@ -2,7 +2,7 @@
 /* Penyimpanan: semua data ada di HP (IndexedDB), lalu disinkronkan ke Google Sheet */
 const SCHEMA = {
   tx: { type: 'expense', amount: 0, date: '', time: '', accountId: '', toAccountId: '', fee: 0, categoryId: '', note: '', labels: [], exclude: false, refType: '', refId: '', createdAt: 0 },
-  accounts: { name: '', type: 'bank', opening: 0, icon: '🏦', limit: 0, stDay: 0, dueDay: 0, inNet: true, archived: false, order: 0, note: '' },
+  accounts: { name: '', type: 'bank', opening: 0, icon: '🏦', limit: 0, stDay: 0, dueDay: 0, inNet: true, owner: '', archived: false, order: 0, note: '' },
   categories: { name: '', kind: 'expense', icon: '📦', slot: 0, order: 0, taxable: false },
   budgets: { categoryId: '', amount: 0, month: '' },
   goals: { name: '', icon: '🎯', target: 0, deadline: '', note: '' },
@@ -25,6 +25,7 @@ const SCHEMA = {
 };
 const COLLS = Object.keys(SCHEMA);
 const S = {}, dirty = new Map(); // dirty: "coll/id" -> updatedAt
+let ME = ''; // pemakai HP ini: 'suami' atau 'istri', ditentukan oleh token
 let VER = 0; const memoStore = new Map();
 for (const c of COLLS) S[c] = new Map();
 // Hasil hitungan disimpan sampai data berubah
@@ -43,7 +44,7 @@ function normalize(c, r) {
     else v = String(v);
     o[k] = v;
   }
-  o.updatedAt = +r.updatedAt || 0;
+  o.updatedAt = +r.updatedAt || 0; o.createdBy = String(r.createdBy || ''); o.updatedBy = String(r.updatedBy || '');
   o.deleted = r.deleted === true || /^(true|ya|1)$/i.test(String(r.deleted ?? ''));
   return o;
 }
@@ -78,6 +79,7 @@ function putAll(c, recs, stamp) {
     const old = S[c].get(r.id) || {}, n = normalize(c, { ...old, ...r, id: r.id || uid() });
     // selalu lebih baru dari versi sebelumnya, walau jam HP mundur
     n.updatedAt = stamp || Math.max(Date.now(), (old.updatedAt || 0) + 1);
+    if (!stamp) { n.createdBy = old.createdBy || r.createdBy || ME; n.updatedBy = ME || n.createdBy; }
     if (c === 'tx' && !n.createdAt) n.createdAt = n.updatedAt;
     S[c].set(n.id, n); if (!isDemo(n.id)) dirty.set(c + '/' + n.id, n.updatedAt);
     return n;
@@ -117,6 +119,9 @@ const SEED = [
   ['i-gaji', 'Gaji', 'income', '💼', true], ['i-bonus', 'Bonus & THR', 'income', '🎁', true], ['i-usaha', 'Usaha', 'income', '🏪', true], ['i-lepas', 'Kerja Lepas', 'income', '💻', true],
   ['i-invest', 'Hasil Investasi', 'income', '📈'], ['i-hadiah', 'Hadiah', 'income', '🧧'], ['i-lain', 'Lainnya', 'income', '💰']
 ];
+const PEOPLE = ['suami', 'istri'];
+const personName = id => id === 'sheet' ? 'Google Sheet' : (setting('names', {})[id]) || { suami: 'Suami', istri: 'Istri' }[id] || '';
+const byWho = w => w ? f => (f.t || f).createdBy === w : undefined; // penyaring arus kas atau transaksi per orang
 function seed() {
   if (S.categories.size) return;
   putAll('categories', SEED.map(([id, name, kind, icon, taxable], i) => ({ id, name, kind, icon, taxable: !!taxable, slot: i % 8, order: i })), 1);

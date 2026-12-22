@@ -2,7 +2,7 @@
  * KasKu: penghubung aplikasi dengan Google Sheet dan Google Drive.
  * Tempel seluruh isi file ini di Sheet > Ekstensi > Apps Script, jalankan "siapkan",
  * lalu Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
- * Setiap permintaan harus membawa token rahasia; tanpa token, data tidak bisa dibuka.
+ * Setiap orang punya token rahasia sendiri. Dari token itu KasKu tahu siapa yang mencatat; tanpa token, data tidak bisa dibuka.
  */
 var SHEETS = {
   tx: 'Transaksi', accounts: 'Akun', categories: 'Kategori', budgets: 'Anggaran', goals: 'Simpanan', debts: 'Utang Piutang', bills: 'Tagihan & Langganan',
@@ -10,6 +10,7 @@ var SHEETS = {
   checkins: 'Check-in', inbox: 'Notifikasi', attachments: 'Lampiran', audit: 'Riwayat Koreksi', macro: 'Makro', settings: 'Pengaturan'
 };
 var FOLDER = 'KasKu Lampiran', PRICE_SHEET = '_harga';
+var PEOPLE = { suami: 'TOKEN_SUAMI', istri: 'TOKEN_ISTRI' };
 var MODEL = 'claude-opus-5-6';
 
 function props_() { return PropertiesService.getScriptProperties(); }
@@ -17,29 +18,38 @@ function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('KasKu')
-    .addItem('1. Siapkan sheet', 'siapkan').addItem('Lihat token', 'lihatToken').addItem('Ganti token', 'gantiToken').addSeparator()
+    .addItem('1. Siapkan sheet', 'siapkan').addItem('Lihat token', 'lihatToken').addItem('Ganti token suami', 'gantiTokenSuami').addItem('Ganti token istri', 'gantiTokenIstri').addSeparator()
     .addItem('Nyalakan email pengingat harian', 'nyalakanEmail').addItem('Matikan email pengingat', 'matikanEmail').addToUi();
 }
 function siapkan() {
   Object.keys(SHEETS).forEach(function (c) { sheet_(c); });
-  if (!props_().getProperty('TOKEN')) props_().setProperty('TOKEN', newToken_());
+  var p = props_(), old = p.getProperty('TOKEN');
+  if (old && !p.getProperty(PEOPLE.suami)) p.setProperty(PEOPLE.suami, old); // token dari versi satu pengguna
+  if (old) p.deleteProperty('TOKEN');
+  Object.keys(PEOPLE).forEach(function (k) { if (!p.getProperty(PEOPLE[k])) p.setProperty(PEOPLE[k], newToken_()); });
   folder_();
   lihatToken();
 }
 function newToken_() { return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); }
 function lihatToken() {
-  var t = props_().getProperty('TOKEN') || '(belum ada, jalankan "siapkan")';
-  Logger.log('TOKEN KASKU: ' + t);
+  var t = Object.keys(PEOPLE).map(function (k) { return k.toUpperCase() + ':\n' + (props_().getProperty(PEOPLE[k]) || '(belum ada, jalankan "siapkan")'); }).join('\n\n');
+  Logger.log('TOKEN KASKU\n' + t);
   try { SpreadsheetApp.getUi().alert('Token KasKu (rahasia)', t, SpreadsheetApp.getUi().ButtonSet.OK); } catch (e) { /* dijalankan dari editor: lihat Execution log */ }
 }
-function gantiToken() { props_().setProperty('TOKEN', newToken_()); lihatToken(); }
+function gantiTokenSuami() { props_().setProperty(PEOPLE.suami, newToken_()); lihatToken(); }
+function gantiTokenIstri() { props_().setProperty(PEOPLE.istri, newToken_()); lihatToken(); }
+function who_(token) { // '' bila token tidak dikenal
+  if (!token) return '';
+  return Object.keys(PEOPLE).filter(function (k) { return props_().getProperty(PEOPLE[k]) === token; })[0] || '';
+}
 
 function doGet() { return out_({ ok: true, app: 'KasKu' }); }
 function doPost(e) {
   try {
-    var q = JSON.parse(e.postData.contents), token = props_().getProperty('TOKEN');
-    if (!token || q.token !== token) return out_({ ok: false, error: 'Token salah' });
-    var f = { ping: function () { return { name: ss_().getName(), url: ss_().getUrl(), ai: !!props_().getProperty('ANTHROPIC_API_KEY') }; }, sync: sync_, upload: upload_, file: file_, unfile: unfile_, prices: prices_, notif: notif_, ai: ai_ }[q.action];
+    var q = JSON.parse(e.postData.contents);
+    q.me = who_(q.token); // selalu dari token, bukan dari kiriman HP
+    if (!q.me) return out_({ ok: false, error: 'Token salah' });
+    var f = { ping: function () { return { me: q.me, name: ss_().getName(), url: ss_().getUrl(), ai: !!props_().getProperty('ANTHROPIC_API_KEY') }; }, sync: sync_, upload: upload_, file: file_, unfile: unfile_, prices: prices_, notif: notif_, ai: ai_ }[q.action];
     if (!f) return out_({ ok: false, error: 'Aksi tidak dikenal' });
     var r = f(q); r.ok = true; return out_(r);
   } catch (err) { return out_({ ok: false, error: String(err && err.message || err) }); }
@@ -77,6 +87,7 @@ function sync_(q) {
       if (!inc.length && since && (+all['last_' + c] || 0) <= since) return; // tidak ada yang berubah
       var s = sheet_(c), H = heads_(s), added = false;
       inc.forEach(function (r) {
+        if (c !== 'categories' || r.updatedAt > 1) { r.createdBy = r.createdBy || q.me; r.updatedBy = r.updatedBy || q.me; }
         Object.keys(r).forEach(function (k) {
           if (H.indexOf(k) >= 0) return;
           H.push(k); added = true;
@@ -120,12 +131,14 @@ function sync_(q) {
 function onEdit(e) {
   var s = e.range.getSheet(), c = Object.keys(SHEETS).filter(function (k) { return SHEETS[k] === s.getName(); })[0];
   if (!c || e.range.getLastRow() < 2) return;
-  var H = heads_(s), a = Math.max(2, e.range.getRow()), n = e.range.getLastRow() - a + 1, now = Date.now(), cId = H.indexOf('id') + 1, cU = H.indexOf('updatedAt') + 1, cS = H.indexOf('_sync') + 1;
+  var H = heads_(s), a = Math.max(2, e.range.getRow()), n = e.range.getLastRow() - a + 1, now = Date.now(), cId = H.indexOf('id') + 1, cU = H.indexOf('updatedAt') + 1, cS = H.indexOf('_sync') + 1, cC = H.indexOf('createdBy') + 1, cB = H.indexOf('updatedBy') + 1;
   if (!cId || !cU || !cS) return;
   var vals = s.getRange(a, 1, n, H.length).getValues();
   vals.forEach(function (r, i) {
-    var filled = r.some(function (v, j) { return v !== '' && [cId, cU, cS].indexOf(j + 1) < 0; });
+    var filled = r.some(function (v, j) { return v !== '' && [cId, cU, cS, cC, cB].indexOf(j + 1) < 0; });
     if (!filled && r[cId - 1] === '') return;
+    if (r[cId - 1] === '' && cC) s.getRange(a + i, cC).setValue('sheet');
+    if (cB) s.getRange(a + i, cB).setValue('sheet');
     if (r[cId - 1] === '') s.getRange(a + i, cId).setValue('s' + Utilities.getUuid().slice(0, 13));
     s.getRange(a + i, cU).setValue(now); s.getRange(a + i, cS).setValue(now);
   });
@@ -156,7 +169,7 @@ function notif_(q) {
   var text = String(q.text || '').slice(0, 1000).trim(); if (!text) throw new Error('Teks kosong');
   var now = Date.now(), at = Utilities.formatDate(new Date(), ss_().getSpreadsheetTimeZone(), 'yyyy-MM-dd HH:mm');
   // since di masa depan: hanya menulis, tidak perlu membaca data lain
-  sync_({ since: 9e15, changes: { inbox: [{ id: 'n' + Utilities.getUuid().slice(0, 13), text: text, source: String(q.source || 'Pintasan').slice(0, 40), at: at, status: 'new', txId: '', updatedAt: now, deleted: false }] } });
+  sync_({ me: q.me, since: 9e15, changes: { inbox: [{ id: 'n' + Utilities.getUuid().slice(0, 13), text: text, source: String(q.source || 'Pintasan').slice(0, 40), at: at, status: 'new', txId: '', updatedAt: now, deleted: false }] } });
   return {};
 }
 

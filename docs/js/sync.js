@@ -14,9 +14,10 @@ async function connect(url, token) {
   url = url.trim(); token = token.trim();
   if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) throw new Error('Alamat harus diawali https://script.google.com dan diakhiri /exec');
   const info = await api('ping', {}, { url, token }), same = CFG && CFG.sheet === info.url;
-  CFG = { url, token, sheet: info.url, name: info.name, ai: info.ai };
+  CFG = { url, token, sheet: info.url, name: info.name, ai: info.ai, me: info.me || '' };
+  if (CFG.me) ME = CFG.me;
   await kvSet('cfg', CFG);
-  if (!same) { await kvSet('since', 0); for (const c of COLLS) { for (const r of S[c].values()) if (!isDemo(r.id)) dirty.set(c + '/' + r.id, r.updatedAt); persist(c, [...S[c].values()]); } }
+  if (!same) { VER++; await kvSet('since', 0); for (const c of COLLS) { for (const r of S[c].values()) if (!isDemo(r.id)) { if (r.updatedAt > 1) { r.createdBy ||= ME; r.updatedBy ||= ME; } dirty.set(c + '/' + r.id, r.updatedAt); } persist(c, [...S[c].values()]); } }
   return sync(true);
 }
 async function sync(loud) {
