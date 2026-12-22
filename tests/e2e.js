@@ -38,10 +38,17 @@ const srv = http.createServer((q, r) => { let f = decodeURIComponent(new URL(q.u
   assert.equal(col('Transaksi', 'createdBy')[0], 'suami'); assert.equal(col('Transaksi', 'updatedBy')[0], 'sheet'); assert.equal(col('Lampiran', 'createdBy')[0], 'suami'); assert.equal(col('Notifikasi', 'createdBy')[0], 'istri');
   await nav(q, 'beranda'); await act(q, 'newTx'); for (const k of ['7', '000']) await act(q, 'key', `[data-arg="${k}"]`); await act(q, 'key', '[data-arg="✓"]'); await q.waitForSelector('.ov', { state: 'detached' }); await act(q, 'sync'); await q.waitForTimeout(300);
   await act(p, 'sync'); await p.waitForTimeout(300); assert.equal(await p.locator('#view .who.istri').count(), 1); await shot(p, '03-berdua');
-  await p.locator('.row', { has: p.locator('.who.istri') }).click(); assert.match(await p.textContent('#txb'), /Dicatat oleh Istri/); await p.fill('#x-note', 'dicek suami'); await p.click('#txb .btn:not(.g):not(.d)'); await p.waitForSelector('.ov', { state: 'detached' });
-  assert.deepEqual(await p.evaluate(() => { const t = list('tx').find(t => t.note === 'dicek suami'); return [t.createdBy, t.updatedBy, list('audit').at(-1).createdBy]; }), ['istri', 'suami', 'suami']);
+  // catatan istri terkunci di HP suami, juga bila aplikasinya diakali
+  await p.locator('.row', { has: p.locator('.who.istri') }).click(); assert.match(await p.textContent('.sheet'), /hanya Istri yang bisa mengubahnya/); assert.equal(await p.locator('.sheet input, [data-act="txDel"]').count(), 0); await act(p, 'copyTx'); assert.match(await p.textContent('#amt'), /7\.000/); await act(p, 'closeSheet');
+  const force = await p.evaluate(async () => { const t = list('tx').find(t => t.createdBy === 'istri'); put('tx', { ...t, amount: 1, createdBy: 'suami' }); del('tx', t.id); await sync(); const n = get('tx', t.id); return [n && n.amount, n && n.createdBy, dirty.size, SYNC.error]; }); assert.deepEqual(force, [7000, 'istri', 0, '']);
+  const iTx = G.sheets['Transaksi'].d.find(r => r.includes(7000)); assert.ok(iTx);
+  assert.match(G.post(JSON.stringify({ token: G.P.TOKEN_ISTRI, action: 'unfile', driveId: 'd0' })), /milik pasangan/); assert.equal(Object.keys(G.files).length, 1);
+  // pembuatnya sendiri tetap bisa mengubah; data bersama bisa diubah siapa saja; catatan finansial terkunci
+  await q.evaluate(async () => { put('tx', { ...list('tx').find(t => t.createdBy === 'istri'), note: 'diubah istri' }); put('accounts', { ...list('accounts')[0], note: 'dari istri' }); put('notes', { id: 'cat', title: 'Rahasia dapur', body: 'isi' }); await sync(); });
+  assert.deepEqual(await p.evaluate(async () => { await sync(); return [list('tx').some(t => t.note === 'diubah istri'), list('accounts')[0].note]; }), [true, 'dari istri']);
+  await nav(p, 'catatan'); await act(p, 'editNote'); assert.equal(await p.locator('#form fieldset:disabled').count(), 1); assert.equal(await p.locator('#form .btn').count(), 0); await p.waitForTimeout(250); await shot(p, '04-kunci'); await act(p, 'closeSheet'); await nav(p, 'beranda');
   await act(p, 'who', '[data-arg="istri"]'); assert.equal(await p.locator('#view .row .who').count(), 1); await nav(p, 'laporan'); assert.match(await p.textContent('#view'), /7\.000/); await act(p, 'who', '[data-arg=""]');
-  await p.evaluate(() => { const t = list('tx').find(t => t.note === 'dicek suami'); del('tx', t.id); });
+  await q.evaluate(async () => { del('tx', list('tx').find(t => t.note === 'diubah istri').id); await sync(); }); await p.evaluate(() => sync());
   for (const x of [p, q]) { await nav(x, 'checkin'); if (x === q) { await x.evaluate(() => sync()); assert.match(await x.textContent('#view'), /Suami sudah check-in/); } await act(x, 'mood'); await x.evaluate(() => sync()); } assert.equal(G.sheets['Check-in'].d.length, 3);
   await nav(p, 'notifikasi'); assert.match(await p.textContent('#view'), /45\.000/); await act(p, 'nTake'); await p.waitForSelector('#txb .btn'); await p.click('#txb .btn:not(.g)'); await p.waitForSelector('.ov', { state: 'detached' });
   await act(p, 'nPaste'); await p.fill('#f-text', 'halo'); await act(p, 'closeSheet');

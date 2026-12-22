@@ -121,6 +121,9 @@ const SEED = [
 ];
 const PEOPLE = ['suami', 'istri'];
 const personName = id => id === 'sheet' ? 'Google Sheet' : (setting('names', {})[id]) || { suami: 'Suami', istri: 'Istri' }[id] || '';
+// Jenis catatan yang hanya bisa diubah pembuatnya. Apps Script menegakkan aturan yang sama.
+const LOCKED_COLLS = ['tx', 'attachments', 'notes', 'debts', 'trades', 'checkins', 'audit'];
+const canEdit = (c, r) => !ME || !r || !LOCKED_COLLS.includes(c) || !PEOPLE.includes(r.createdBy) || r.createdBy === ME;
 const byWho = w => w ? f => (f.t || f).createdBy === w : undefined; // penyaring arus kas atau transaksi per orang
 function seed() {
   if (S.categories.size) return;

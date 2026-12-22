@@ -35,6 +35,8 @@ Kodenya sudah ada di https://github.com/dashboardpipin-ux/kasku, jadi tinggal me
 
 Google Sheet cukup dibuat sekali, di akun Google salah satu dari Anda. Pasangan tidak perlu akun Google untuk memakai KasKu. Agar pasangan bisa membuka Sheet atau folder Drive secara langsung, bagikan lewat tombol Share di Google.
 
+**Catatan terkunci.** Transaksi, lampiran, catatan finansial, utang piutang, dan jual beli investasi hanya bisa diubah atau dihapus oleh pembuatnya. Akun, kategori, label, anggaran, tagihan, simpanan, dan kartu tetap dikelola bersama. Kunci ini berlaku di aplikasi. Orang yang punya akses edit ke Google Sheet tetap bisa mengubah isinya langsung di sana, dan perubahannya ditandai "Google Sheet".
+
 ## Bila Code.gs versi lama sudah telanjur dipasang
 
 1. Ganti isi Apps Script dengan `Code.gs` terbaru, simpan, lalu jalankan **siapkan** sekali lagi. Token lama menjadi token suami.
@@ -50,5 +52,5 @@ Google Sheet cukup dibuat sekali, di akun Google salah satu dari Anda. Pasangan 
 ## Bila mengubah kode
 
 - `Code.gs`: setelah diubah, pilih **Deploy > Manage deployments > Edit > New version**. Alamatnya tetap sama.
-- Folder `docs`: naikkan angka `kasku-2` di `docs/sw.js`. Tanpa itu iPhone tetap memakai versi lama.
+- Folder `docs`: naikkan angka `kasku-3` di `docs/sw.js`. Tanpa itu iPhone tetap memakai versi lama.
 - Uji: `node tests/calc.test.js`, lalu `node tests/e2e.js alur`, `light`, dan `dark`.

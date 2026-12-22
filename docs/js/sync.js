@@ -29,6 +29,8 @@ async function sync(loud) {
       for (const [k] of batch) { const i = k.indexOf('/'), c = k.slice(0, i); (changes[c] ||= []).push(S[c].get(k.slice(i + 1))); }
       const r = await api('sync', { since: await kvGet('since') || 0, changes });
       for (const [k, u] of batch) if (dirty.get(k) === u) { dirty.delete(k); const i = k.indexOf('/'), c = k.slice(0, i); persist(c, [S[c].get(k.slice(i + 1))]); } // diubah lagi saat dikirim: tetap antre
+      for (const k of r.denied || []) { const i = k.indexOf('/'), x = S[k.slice(0, i)]?.get(k.slice(i + 1)); dirty.delete(k); if (x) x.updatedAt = 0; } // ditolak: pakai lagi versi dari Sheet
+      if (r.denied?.length) toast(r.denied.length + ' perubahan dibatalkan karena itu catatan pasangan');
       got += applyRemote(r.changes || {}); await kvSet('since', r.now);
       if (!batch.length) break;
     } while (dirty.size);

@@ -45,6 +45,10 @@ function editTx(v = {}, opt = {}) {
   if (!list('accounts').some(a => !a.archived)) { toast('Buat akun dulu'); return ACT.newAcc(); }
   const old = v.id && get('tx', v.id);
   if (old && LOCKED[old.refType]) return openSheet('Detail transaksi', html`${card(txRow(old))}<p class="note">${fDate(old.date)}. ${LOCKED[old.refType][0]}</p>`);
+  if (old && !canEdit('tx', old)) {
+    const s = openSheet('Detail transaksi', html`${lockNote(old)}${card(txRow(old))}<p class="note">${fDay(old.date)}, ${fDate(old.date)}${old.time && ' pukul ' + old.time}</p><div class="files" id="files"></div>${byLine(old)}<button class="btn g" style="margin-top:12px" data-act="copyTx" data-id="${old.id}">Salin jadi catatan saya</button>`);
+    s.files = []; s.ref = old.id; s.lock = true; return paintFiles(s);
+  }
   T = { type: 'expense', date: UI.month === ym(today()) || UI.route !== 'beranda' ? today() : UI.month + '-01', time: nowTime(), accountId: defAcc(), categoryId: '', note: '', labels: [], amount: 0, fee: 0, ...v, opt, old };
   T.labels = [...T.labels]; T.exp = T.amount ? String(T.amount).replace('.', ',') : ''; T.pad = !T.amount;
   const s = openSheet(old ? 'Ubah transaksi' : 'Transaksi baru', html`<form id="form"><div id="txb"></div></form>`, { foot: html`<div id="pad"></div>` });
@@ -80,6 +84,7 @@ ACT.txType = (_, t) => { keepTx(); T.type = t; T.categoryId = ''; paintTx(); };
 ACT.txCat = id => { keepTx(); T.categoryId = id; paintTx(); };
 ACT.txLabel = id => { keepTx(); T.labels = T.labels.includes(id) ? T.labels.filter(x => x !== id) : [...T.labels, id]; paintTx(); };
 ACT.txCopy = () => { keepTx(); const { id, old, opt, exp, pad, createdAt, createdBy, updatedBy, refType, refId, ...r } = T; closeSheet(); editTx({ ...r, date: today(), time: nowTime() }); };
+ACT.copyTx = id => { const { type, amount, accountId, toAccountId, fee, categoryId, note, labels, exclude } = get('tx', id); closeSheet(); editTx({ type, amount, accountId, toAccountId, fee, categoryId, note, labels, exclude }); };
 ACT.txDel = () => { const o = T.old; closeSheet(); removeTx(o); };
 const logTx = (action, before, after) => put('audit', { id: uid(), txId: (after || before).id, action, at: today() + ' ' + nowTime(), before: before ? JSON.stringify(before) : '', after: after ? JSON.stringify(after) : '' });
 function removeTx(o) { logTx('hapus', o); del('tx', o.id); toast('Transaksi dihapus', { label: 'Urungkan', act: 'undoTx', arg: o.id }); }

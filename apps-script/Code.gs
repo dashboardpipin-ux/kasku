@@ -11,6 +11,9 @@ var SHEETS = {
 };
 var FOLDER = 'KasKu Lampiran', PRICE_SHEET = '_harga';
 var PEOPLE = { suami: 'TOKEN_SUAMI', istri: 'TOKEN_ISTRI' };
+// Catatan di sini hanya bisa diubah atau dihapus oleh pembuatnya. Data lain dikelola bersama.
+var LOCKED = { tx: 1, attachments: 1, notes: 1, debts: 1, trades: 1, checkins: 1, audit: 1 };
+function mayEdit_(c, by, me) { return !LOCKED[c] || !PEOPLE[by] || by === me; }
 var MODEL = 'claude-opus-5-6';
 
 function props_() { return PropertiesService.getScriptProperties(); }
@@ -81,7 +84,7 @@ function plain_(v, tz) {
 function sync_(q) {
   var lock = LockService.getScriptLock(); lock.waitLock(25000);
   try {
-    var p = props_(), all = p.getProperties(), tz = ss_().getSpreadsheetTimeZone(), since = +q.since || 0, now = Math.max(Date.now(), (+all.clock || 0) + 1), changes = {}, stamp = { clock: String(now) };
+    var p = props_(), all = p.getProperties(), tz = ss_().getSpreadsheetTimeZone(), since = +q.since || 0, now = Math.max(Date.now(), (+all.clock || 0) + 1), changes = {}, denied = [], stamp = { clock: String(now) };
     Object.keys(SHEETS).forEach(function (c) {
       var inc = (q.changes && q.changes[c]) || [];
       if (!inc.length && since && (+all['last_' + c] || 0) <= since) return; // tidak ada yang berubah
@@ -96,11 +99,14 @@ function sync_(q) {
         });
       });
       if (added) s.getRange(1, 1, 1, H.length).setValues([H]).setFontWeight('bold');
-      var n = s.getLastRow() - 1, rows = n > 0 ? s.getRange(2, 1, n, H.length).getValues() : [], iId = H.indexOf('id'), iU = H.indexOf('updatedAt'), iS = H.indexOf('_sync'), pos = {};
+      var n = s.getLastRow() - 1, rows = n > 0 ? s.getRange(2, 1, n, H.length).getValues() : [], iId = H.indexOf('id'), iU = H.indexOf('updatedAt'), iS = H.indexOf('_sync'), iC = H.indexOf('createdBy'), pos = {};
       rows.forEach(function (r, i) { if (r[iId] !== '') pos[String(r[iId])] = i; });
       var add = [], upd = [], back = {};
       inc.forEach(function (r) {
-        var row = H.map(function (k) { return k === '_sync' ? now : cell_(r[k]); }), i = pos[r.id];
+        var i = pos[r.id], by = i >= 0 && iC >= 0 ? String(rows[i][iC]) : '';
+        if (i >= 0 && !mayEdit_(c, by, q.me)) { back[r.id] = true; denied.push(c + '/' + r.id); return; }
+        if (by) r.createdBy = by; // nama pencatat pertama tidak bisa diganti
+        var row = H.map(function (k) { return k === '_sync' ? now : cell_(r[k]); });
         if (i === undefined) { pos[r.id] = -1 - add.length; add.push(row); }
         else if (i < 0) add[-1 - i] = row;
         else if ((+rows[i][iU] || 0) > r.updatedAt) back[r.id] = true; // versi di Sheet lebih baru, kirim balik
@@ -123,7 +129,7 @@ function sync_(q) {
       if (res.length) changes[c] = res;
     });
     SpreadsheetApp.flush(); p.setProperties(stamp);
-    return { now: now, changes: changes };
+    return { now: now, changes: changes, denied: denied };
   } finally { lock.releaseLock(); }
 }
 
@@ -162,7 +168,10 @@ function ours_(id) { // hanya file di folder KasKu yang boleh dibuka atau dihapu
   throw new Error('File bukan lampiran KasKu');
 }
 function file_(q) { var b = ours_(q.driveId).getBlob(); return { mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) }; }
-function unfile_(q) { ours_(q.driveId).setTrashed(true); return {}; }
+function unfile_(q) {
+  var s = sheet_('attachments'), H = heads_(s), n = s.getLastRow() - 1, d = H.indexOf('driveId'), b = H.indexOf('createdBy');
+  if (n > 0 && d >= 0 && b >= 0) s.getRange(2, 1, n, H.length).getValues().forEach(function (r) { if (String(r[d]) === q.driveId && !mayEdit_('attachments', String(r[b]), q.me)) throw new Error('Lampiran ini milik pasangan'); });
+  ours_(q.driveId).setTrashed(true); return {}; }
 
 /* ---------- Notifikasi dari Pintasan iOS ---------- */
 function notif_(q) {

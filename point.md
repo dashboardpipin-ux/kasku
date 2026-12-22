@@ -13,7 +13,8 @@ Terakhir diperbarui: 22 Desember 2026
 4. Semua dalam rupiah; saham AS dicatat dalam USD lalu dikonversi.
 5. JavaScript tanpa framework dan tanpa proses build.
 
-6. Dipakai berdua, suami dan istri (22 Desember 2026). Setiap orang punya token sendiri, jadi KasKu tahu siapa yang mencatat, mengunggah, dan terakhir mengubah. Keduanya bisa melihat dan mengubah semua data; tidak ada pembatasan hak akses. Ada saringan per orang di Transaksi, Laporan, dan Pencarian. Check-in dihitung per orang.
+6. Dipakai berdua, suami dan istri (22 Desember 2026). Setiap orang punya token sendiri, jadi KasKu tahu siapa yang mencatat, mengunggah, dan terakhir mengubah. Keduanya bisa melihat semua data. Ada saringan per orang di Transaksi, Laporan, dan Pencarian. Check-in dihitung per orang.
+7. Catatan pasangan dikunci: transaksi, lampiran, catatan finansial, utang piutang, dan jual beli investasi hanya bisa diubah pembuatnya. Data bersama (akun, kategori, label, anggaran, tagihan, simpanan, kartu) boleh diubah keduanya. Ditegakkan di Apps Script. Mengedit langsung di Google Sheet tidak terkunci.
 
 ## Keterbatasan iOS dan sumber data
 - iOS tidak mengizinkan aplikasi membaca notifikasi lain. Penggantinya: Pintasan meneruskan SMS bank, atau tempel teks.

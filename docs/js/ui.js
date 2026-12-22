@@ -42,7 +42,7 @@ const seg = (a, cur, act) => html`<div class="seg">${a.map(([k, l]) => html`<but
 const signed = n => (n > 0 ? '+' : '') + pct(n, 2), cls = n => n > 0 ? 'in' : n < 0 ? 'out' : '';
 
 /* Siapa yang mencatat */
-const who = id => personName(id) ? html`<span class="who ${id}">${personName(id)}</span>` : '';
+const who = id => personName(id) ? html`<span class="who ${id === 'sheet' ? 'gs' : id}">${personName(id)}</span>` : '';
 const usePeople = () => !!ME || memo('ppl', () => list('tx').some(t => PEOPLE.includes(t.createdBy)));
 const whoChips = () => usePeople() ? chips([['', 'Semua'], ...PEOPLE.map(p => [p, personName(p)])], UI.who || '', 'who') : '';
 ACT.who = (_, w) => { UI.who = w; UI.max = 0; render(); };
@@ -75,12 +75,15 @@ function field(f, v) {
         : html`<input id="${id}" name="${f.k}" type="${f.t || 'text'}" value="${val}" placeholder="${f.ph}" autocomplete="off">`;
   return html`<label class="f"><span>${f.l}</span>${inp}${f.hint && html`<small>${f.hint}</small>`}</label>`;
 }
-function openForm({ title, fields, v = {}, save, del: rm, delText, label = 'Simpan', extra }) {
+const lockNote = r => html`<div class="warnbox" style="margin-bottom:12px">Dicatat oleh ${personName(r.createdBy)}, jadi hanya ${personName(r.createdBy)} yang bisa mengubahnya.</div>`;
+function openForm({ c, title, fields, v = {}, save, del: rm, delText, label = 'Simpan', extra }) {
   const fs = fields.filter(Boolean);
-  const s = openSheet(title, html`<form id="form">${fs.map(f => field(f, v[f.k] ?? f.d))}<button class="btn">${label}</button>${extra}${v.id && byLine(v)}${rm && html`<button type="button" class="btn d" data-act="formDel">Hapus</button>`}</form>`);
-  s.files = []; s.ref = v.id;
+  const lock = c && v.id && !canEdit(c, v);
+  if (lock) { rm = null; title = title.replace(/^Ubah/, 'Lihat'); }
+  const s = openSheet(title, html`<form id="form">${lock && html`${lockNote(v)}<fieldset disabled>`}${fs.map(f => field(f, v[f.k] ?? f.d))}${lock ? raw('</fieldset>') : html`<button class="btn">${label}</button>`}${extra}${v.id && byLine(v)}${rm && html`<button type="button" class="btn d" data-act="formDel">Hapus</button>`}</form>`);
+  s.files = []; s.ref = v.id; s.lock = lock;
   if (fs.some(f => f.t === 'files')) paintFiles(s);
-  s.submit = async () => {
+  if (!lock) s.submit = async () => {
     const o = { ...v };
     for (const f of fs) if (f.k && f.t !== 'files') {
       const e = s.el.querySelector('#f-' + f.k); o[f.k] = f.t === 'bool' ? e.checked : f.t === 'num' ? parseId(e.value) : e.value.trim();
@@ -99,7 +102,7 @@ document.addEventListener('submit', async e => { e.preventDefault(); const s = s
 /* Lampiran di dalam lembar */
 function paintFiles(s) {
   const box = s.el.querySelector('#files'); if (!box) return; const old = s.ref ? list('attachments').filter(a => a.ref === s.ref) : [];
-  box.innerHTML = html`${old.map(a => html`<button type="button" data-act="viewFile" data-id="${a.id}" ${a.mime.startsWith('image') && raw(`data-th="${esc(a.id)}"`)}>${a.mime.startsWith('image') ? ic('clip') : 'PDF'}</button>`)}${s.files.map((f, i) => html`<button type="button" data-act="dropFile" data-arg="${i}" aria-label="Batalkan ${f.name}">${f.type.startsWith('image') ? html`<img src="${f.u ||= URL.createObjectURL(f)}" alt="">` : 'PDF'}</button>`)}<label aria-label="Tambah lampiran">${ic('plus')}<input type="file" accept="image/*,application/pdf" multiple data-files></label>`;
+  box.innerHTML = html`${old.map(a => html`<button type="button" data-act="viewFile" data-id="${a.id}" ${a.mime.startsWith('image') && raw(`data-th="${esc(a.id)}"`)}>${a.mime.startsWith('image') ? ic('clip') : 'PDF'}</button>`)}${s.files.map((f, i) => html`<button type="button" data-act="dropFile" data-arg="${i}" aria-label="Batalkan ${f.name}">${f.type.startsWith('image') ? html`<img src="${f.u ||= URL.createObjectURL(f)}" alt="">` : 'PDF'}</button>`)}${!s.lock && html`<label aria-label="Tambah lampiran">${ic('plus')}<input type="file" accept="image/*,application/pdf" multiple data-files></label>`}`;
   loadThumbs(box);
 }
 const saveFiles = async (s, ref) => { if (ref) for (const f of s.files || []) await addFile(ref, f); };
@@ -107,7 +110,7 @@ ACT.dropFile = (id, i) => { const s = sheets.at(-1); s.files.splice(+i, 1); pain
 async function loadThumbs(root) { for (const e of $$('[data-th]', root)) { const b = await blobGet(e.dataset.th); if (b && e.isConnected) { const im = new Image(); im.alt = ''; im.src = URL.createObjectURL(b); im.onload = () => URL.revokeObjectURL(im.src); e.replaceChildren(im); } } }
 ACT.viewFile = async id => {
   const a = get('attachments', id), u = await openFile(id); if (!u) return;
-  openSheet(a.name, html`${a.mime.startsWith('image') ? html`<img src="${u}" alt="${a.name}" style="width:100%;border-radius:12px">` : html`<a class="btn g" href="${u}" target="_blank" rel="noopener">Buka PDF</a>`}${byLine(a, 'Diunggah')}<p class="note">${a.driveId ? 'Tersimpan di Google Drive.' : 'Masih di HP ini. Naik ke Drive saat sinkron.'}</p>${/^https:/.test(a.url) && html`<a class="btn g" href="${a.url}" target="_blank" rel="noopener">Buka di Drive</a>`}<button class="btn d" data-act="delFile" data-id="${id}">Hapus lampiran</button>`, { onClose: () => URL.revokeObjectURL(u) });
+  openSheet(a.name, html`${a.mime.startsWith('image') ? html`<img src="${u}" alt="${a.name}" style="width:100%;border-radius:12px">` : html`<a class="btn g" href="${u}" target="_blank" rel="noopener">Buka PDF</a>`}${byLine(a, 'Diunggah')}<p class="note">${a.driveId ? 'Tersimpan di Google Drive.' : 'Masih di HP ini. Naik ke Drive saat sinkron.'}</p>${/^https:/.test(a.url) && html`<a class="btn g" href="${a.url}" target="_blank" rel="noopener">Buka di Drive</a>`}${canEdit('attachments', a) && html`<button class="btn d" data-act="delFile" data-id="${id}">Hapus lampiran</button>`}`, { onClose: () => URL.revokeObjectURL(u) });
 };
 ACT.delFile = id => { closeSheet(); removeFile(id).then(() => { const s = sheets.at(-1); if (s) paintFiles(s); }); };
 
